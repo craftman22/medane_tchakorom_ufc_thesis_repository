@@ -153,7 +153,7 @@ PetscErrorCode comm_async_recvGlobalCV(PetscMPIInt rank_jacobi_block, PetscBool 
     PetscCallMPI(MPI_Iprobe(MPI_ANY_SOURCE, TAG_SEND_RCV_GLOBAL_CV, MPI_COMM_WORLD, &flag, MPI_STATUS_IGNORE));
     if (flag)
     {
-        PetscCallMPI(MPI_Recv(globalCV, 1, MPIU_BOOL, MPI_ANY_SOURCE, TAG_SEND_RCV_GLOBAL_CV, MPI_COMM_WORLD, MPI_STATUS_IGNORE));
+        PetscCallMPI(MPI_Recv(globalCV, 1, MPI_C_BOOL, MPI_ANY_SOURCE, TAG_SEND_RCV_GLOBAL_CV, MPI_COMM_WORLD, MPI_STATUS_IGNORE));
     }
 
     PetscFunctionReturn(PETSC_SUCCESS);
@@ -165,7 +165,7 @@ PetscErrorCode comm_async_sendGlobalCV(PetscMPIInt rank_jacobi_block, PetscInt n
 
     for (PetscInt i = 0; i < nbNeighbors; i++)
     {
-        PetscCallMPI(MPI_Isend(globalCV, 1, MPIU_BOOL, neighbors[i], TAG_SEND_RCV_GLOBAL_CV, MPI_COMM_WORLD, &requests[i]));
+        PetscCallMPI(MPI_Isend(globalCV, 1, MPI_C_BOOL, neighbors[i], TAG_SEND_RCV_GLOBAL_CV, MPI_COMM_WORLD, &requests[i]));
     }
 
     PetscFunctionReturn(PETSC_SUCCESS);
