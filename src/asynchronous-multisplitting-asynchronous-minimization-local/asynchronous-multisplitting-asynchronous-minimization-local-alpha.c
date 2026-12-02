@@ -181,10 +181,10 @@ int main(int argc, char **argv)
 
         NbNeighbors = 1;
 
-        PetscCall(PetscMalloc1(NbNeighbors, &neighbors));
+        PetscCall(PetscCalloc1(NbNeighbors, &neighbors));
         PetscCall(PetscArrayfill_custom_int(neighbors, -11, NbNeighbors));
 
-        PetscCall(PetscMalloc1(NbNeighbors, &Responses));
+        PetscCall(PetscCalloc1(NbNeighbors, &Responses));
         PetscCall(PetscArrayfill_custom_int(Responses, RESPONSE_NEUTRAL, NbNeighbors));
 
         // PetscCall(create_vector(comm_jacobi_block, &NewerDependencies_local, NbDependencies, VECSEQ));
@@ -199,31 +199,31 @@ int main(int argc, char **argv)
         PetscCall(create_vector(PETSC_COMM_SELF, &LastIteration_local, NbDependencies, VECSEQ));
         PetscCall(VecSet(LastIteration_local, -1));
 
-        PetscCall(PetscMalloc1(2, &send_verdict_buffer));
+        PetscCall(PetscCalloc1(2, &send_verdict_buffer));
         PetscCall(PetscArrayfill_custom_int(send_verdict_buffer, 0, 2));
 
-        PetscCall(PetscMalloc1(2, &rcv_verdict_buffer));
+        PetscCall(PetscCalloc1(2, &rcv_verdict_buffer));
         PetscCall(PetscArrayfill_custom_int(rcv_verdict_buffer, 0, 2));
 
-        PetscCall(PetscMalloc1(2, &send_response_buffer));
+        PetscCall(PetscCalloc1(2, &send_response_buffer));
         PetscCall(PetscArrayfill_custom_int(send_response_buffer, 0, 2));
 
-        PetscCall(PetscMalloc1(2, &rcv_response_buffer));
+        PetscCall(PetscCalloc1(2, &rcv_response_buffer));
         PetscCall(PetscArrayfill_custom_int(rcv_response_buffer, 0, 2));
 
-        PetscCall(PetscMalloc1(1, &send_verification_buffer));
+        PetscCall(PetscCalloc1(1, &send_verification_buffer));
         PetscCall(PetscArrayfill_custom_int(send_verification_buffer, 0, 1));
 
-        PetscCall(PetscMalloc1(1, &rcv_verification_buffer));
+        PetscCall(PetscCalloc1(1, &rcv_verification_buffer));
         PetscCall(PetscArrayfill_custom_int(rcv_verification_buffer, 0, 1));
 
-        PetscCall(PetscMalloc1(1, &send_partialCV_buffer));
+        PetscCall(PetscCalloc1(1, &send_partialCV_buffer));
         PetscCall(PetscArrayfill_custom_int(send_partialCV_buffer, 0, 1));
 
-        PetscCall(PetscMalloc1(1, &rcv_partialCV_buffer));
+        PetscCall(PetscCalloc1(1, &rcv_partialCV_buffer));
         PetscCall(PetscArrayfill_custom_int(rcv_partialCV_buffer, 0, 1));
 
-        PetscCall(PetscMalloc1(NbNeighbors, &ReceivedPartialCV));
+        PetscCall(PetscCalloc1(NbNeighbors, &ReceivedPartialCV));
         PetscCall(PetscArrayfill_custom_bool(ReceivedPartialCV, PETSC_FALSE, NbNeighbors));
 
         PetscCall(build_spanning_tree(rank_jacobi_block, neighbors, &NbNeighbors, proc_local_rank, nprocs_per_jacobi_block));
@@ -330,8 +330,8 @@ int main(int argc, char **argv)
     PetscCall(offloadJunk_00001(comm_jacobi_block, rank_jacobi_block, 2));
 
     PetscCall(VecGetLocalSize(x_block_jacobi[rank_jacobi_block], &vec_local_size));
-    PetscCall(PetscMalloc1(vec_local_size, &send_buffer));
-    PetscCall(PetscMalloc1(vec_local_size, &rcv_buffer));
+    PetscCall(PetscCalloc1(vec_local_size, &send_buffer));
+    PetscCall(PetscCalloc1(vec_local_size, &rcv_buffer));
 
     PetscCall(VecDuplicate(x_block_jacobi[rank_jacobi_block], &x_part_minimized_prev_iterate));
     PetscCall(VecDuplicate(x_block_jacobi[rank_jacobi_block], &local_iterates_difference));
@@ -343,18 +343,18 @@ int main(int argc, char **argv)
     PetscCall(VecDuplicate(b_block_jacobi[rank_jacobi_block], &local_right_side_vector));
     PetscCall(VecDuplicate(b_block_jacobi[rank_jacobi_block], &mat_mult_vec_result));
 
-    PetscCall(PetscMalloc1(vec_local_size, &send_multisplitting_data_buffer));
-    PetscCall(PetscMalloc1(vec_local_size, &rcv_multisplitting_data_buffer));
+    PetscCall(PetscCalloc1(vec_local_size, &send_multisplitting_data_buffer));
+    PetscCall(PetscCalloc1(vec_local_size, &rcv_multisplitting_data_buffer));
 
     PetscCall(VecGetLocalSize(x, &x_local_size));
     PetscCall(VecGetLocalSize(x_block_jacobi[rank_jacobi_block], &x_part_local_size));
 
-    PetscCall(PetscMalloc1(x_part_local_size, &vec_local_idx));
+    PetscCall(PetscCalloc1(x_part_local_size, &vec_local_idx));
     for (PetscMPIInt i = 0; i < (x_part_local_size); i++)
     {
         vec_local_idx[i] = (proc_local_rank * x_part_local_size) + i;
     }
-    PetscCall(PetscMalloc1(x_part_local_size, &vector_to_insert_into_matrix_column));
+    PetscCall(PetscCalloc1(x_part_local_size, &vector_to_insert_into_matrix_column));
 
     Vec local_residual = NULL;
     PetscCall(VecDuplicate(x_block_jacobi[idx_non_current_block], &local_residual));
