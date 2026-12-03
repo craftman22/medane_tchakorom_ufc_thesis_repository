@@ -249,7 +249,6 @@ int main(int argc, char **argv)
     PetscCall(VecDuplicate(b_block_jacobi[rank_jacobi_block], &local_right_side_vector));
     PetscCall(VecDuplicate(b_block_jacobi[rank_jacobi_block], &mat_mult_vec_result));
 
-
     PetscCall(VecGetLocalSize(x, &x_local_size));
     PetscCall(VecGetLocalSize(x_block_jacobi[rank_jacobi_block], &x_part_local_size));
 
@@ -334,7 +333,9 @@ int main(int argc, char **argv)
         // PetscCall(PetscLogStagePush(outer_solver_stage));
         // XXX: profiling
 
-        PetscCall(outer_solver(comm_jacobi_block, outer_ksp, vec_buffer, R, S, R_transpose_R, vec_R_transpose_times_b, alpha, b_block_jacobi[rank_jacobi_block], rank_jacobi_block, s, number_of_iterations));
+        PetscCall(outer_solver_lsqr(comm_jacobi_block, outer_ksp, vec_buffer, R, S, alpha, b_block_jacobi[rank_jacobi_block], rank_jacobi_block, number_of_iterations));
+        // PetscCall(outer_solver(comm_jacobi_block, outer_ksp, vec_buffer, R, S, R_transpose_R, vec_R_transpose_times_b, alpha, b_block_jacobi[rank_jacobi_block], rank_jacobi_block, s, number_of_iterations));
+        // PetscCall(outer_solver_cgne(comm_jacobi_block,outer_ksp,vec_buffer,R,S,alpha,b_block_jacobi[rank_jacobi_block],rank_jacobi_block,number_of_iterations));
         PetscCall(VecCopy(vec_buffer, x_block_jacobi[rank_jacobi_block])); // Mise à jour du vecteur solution local
         PetscCall(comm_sync_send_and_receive(x_block_jacobi, vec_local_size, message_dest, message_source, rank_jacobi_block, idx_non_current_block));
 
@@ -365,7 +366,6 @@ int main(int argc, char **argv)
     PetscCallMPI(MPI_Barrier(MPI_COMM_WORLD));
     end_time = MPI_Wtime();
     PetscCall(PetscBarrier(NULL));
-
 
     PetscCall(printElapsedTime(start_time, end_time));
     PetscCall(printTotalNumberOfIterations_2(comm_jacobi_block, rank_jacobi_block, number_of_iterations, m_splittings_iterations));
@@ -442,8 +442,6 @@ int main(int argc, char **argv)
     PetscCall(MatDestroy(&R_transpose_R));
     PetscCall(VecDestroy(&vec_R_transpose_times_b));
     PetscCall(VecDestroy(&alpha));
-
-
 
     PetscCall(PetscSubcommDestroy(&sub_comm_context));
     PetscCall(PetscCommDestroy(&dcomm));

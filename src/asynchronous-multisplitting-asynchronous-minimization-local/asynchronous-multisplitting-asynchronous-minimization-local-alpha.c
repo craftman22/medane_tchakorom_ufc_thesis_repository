@@ -428,7 +428,9 @@ int main(int argc, char **argv)
         PetscCall(MatAssemblyBegin(R, MAT_FINAL_ASSEMBLY));
         PetscCall(MatAssemblyEnd(R, MAT_FINAL_ASSEMBLY));
 
-        PetscCall(outer_solver(comm_jacobi_block, outer_ksp, vec_buffer, R, S, R_transpose_R, vec_R_transpose_times_b, alpha, b_block_jacobi[rank_jacobi_block], rank_jacobi_block, s, number_of_iterations));
+        PetscCall(outer_solver_lsqr(comm_jacobi_block, outer_ksp, vec_buffer, R, S, alpha, b_block_jacobi[rank_jacobi_block], rank_jacobi_block, number_of_iterations));
+        // PetscCall(outer_solver(comm_jacobi_block, outer_ksp, vec_buffer, R, S, R_transpose_R, vec_R_transpose_times_b, alpha, b_block_jacobi[rank_jacobi_block], rank_jacobi_block, s, number_of_iterations));
+        // PetscCall(outer_solver_cgne(comm_jacobi_block,outer_ksp,vec_buffer,R,S,alpha,b_block_jacobi[rank_jacobi_block],rank_jacobi_block,number_of_iterations));
         PetscCall(VecCopy(vec_buffer, x_block_jacobi[rank_jacobi_block])); // Mise à jour du vecteur solution local
         PetscCall(comm_sync_send_and_receive(x_block_jacobi, vec_local_size, message_dest, message_source, rank_jacobi_block, idx_non_current_block));
 

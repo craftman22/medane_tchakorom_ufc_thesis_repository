@@ -724,7 +724,7 @@ PetscErrorCode printOuterSolverIterations(MPI_Comm comm_jacobi_block, PetscInt r
 PetscErrorCode printTotalNumberOfIterations_2(MPI_Comm comm_jacobi_block, PetscInt rank_jacobi_block, PetscInt iterations, PetscInt s)
 {
   PetscFunctionBegin;
-  PetscCall(PetscPrintf(comm_jacobi_block, "[ Block rank %d ] Total number of iterations (outer_iterations * s) = %d * %d = %d \n", rank_jacobi_block, iterations, s, s * iterations));
+  PetscCall(PetscPrintf(comm_jacobi_block, "[ Block rank %d ] Total number of iterations (outer_iterations * ms) = %d * %d = %d \n", rank_jacobi_block, iterations, s, s * iterations));
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
@@ -1019,6 +1019,18 @@ PetscErrorCode outer_solver_lsqr(MPI_Comm comm_jacobi_block, KSP outer_ksp, Vec 
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
+
+/// @brief Warning: not working function, should use KSPCGNE, but missing preconditionner, check again
+/// @param comm_jacobi_block 
+/// @param outer_ksp 
+/// @param final_solution 
+/// @param R 
+/// @param S 
+/// @param intermediate_solution_alpha 
+/// @param b 
+/// @param rank_jacobi_block 
+/// @param outer_iteration_number 
+/// @return 
 PetscErrorCode outer_solver_cgne(MPI_Comm comm_jacobi_block, KSP outer_ksp, Vec final_solution, Mat R, Mat S, Vec intermediate_solution_alpha, Vec b, PetscInt rank_jacobi_block, PetscInt outer_iteration_number)
 {
 
