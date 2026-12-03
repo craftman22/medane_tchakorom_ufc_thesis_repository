@@ -740,8 +740,8 @@ PetscErrorCode exchange_R_block_jacobi_old(Mat R, Mat *R_block_jacobi_subMat, Pe
   PetscCall(MatGetLocalSize(R_block_jacobi_subMat[rank_jacobi_block], &local_size, NULL));
   PetscInt nvalues = s * local_size;
 
-  PetscCall(PetscMalloc1(nvalues, &local_values_buffer));
-  PetscCall(PetscMalloc1(nvalues, &remote_values_buffer));
+  PetscCall(PetscCalloc1(nvalues, &local_values_buffer));
+  PetscCall(PetscCalloc1(nvalues, &remote_values_buffer));
 
   // Get submat
   PetscCall(getHalfSubMatrixFromR(R, R_block_jacobi_subMat, n_grid_lines, n_grid_columns, rank_jacobi_block));
@@ -789,8 +789,8 @@ PetscErrorCode exchange_R_block_jacobi(Mat R, Mat *R_block_jacobi_subMat, PetscI
   PetscCall(MatGetLocalSize(R, &local_size, NULL));
   PetscInt nvalues = s * local_size;
 
-  PetscCall(PetscMalloc1(nvalues, &local_values_buffer));
-  PetscCall(PetscMalloc1(nvalues, &remote_values_buffer));
+  PetscCall(PetscCalloc1(nvalues, &local_values_buffer));
+  PetscCall(PetscCalloc1(nvalues, &remote_values_buffer));
 
   if (rank_jacobi_block == BLOCK_RANK_ZERO)
   {

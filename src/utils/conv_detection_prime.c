@@ -568,7 +568,7 @@ PetscErrorCode pack_computed_data_dependency(PetscInt *PhaseTag_param, PetscInt 
 
     if ((*pack_buffer) == NULL)
     {
-        PetscCall(PetscMalloc1(total_pack_size, &(*pack_buffer)));
+        PetscCall(PetscCalloc1(total_pack_size, &(*pack_buffer)));
     }
 
     PetscCallMPI(MPI_Pack(PhaseTag_param, 1, MPIU_INT, (*pack_buffer), total_pack_size, position, MPI_COMM_WORLD));
