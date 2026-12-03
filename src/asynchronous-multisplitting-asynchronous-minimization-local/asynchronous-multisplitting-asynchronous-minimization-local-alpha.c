@@ -11,6 +11,11 @@
 #include "conv_detection.h"
 #include "conv_detection_prime.h"
 
+
+PetscErrorCode local_comm_sync_send_and_receive(Vec *x_block_jacobi, PetscMPIInt vec_local_size, PetscMPIInt message_dest, PetscMPIInt message_source, PetscMPIInt rank_jacobi_block, PetscMPIInt idx_non_current_block);
+
+
+
 int main(int argc, char **argv)
 {
 
@@ -391,11 +396,11 @@ int main(int argc, char **argv)
         {
             n_vectors_inserted = (n_vectors_inserted % s);
             inner_solver_iterations = 0;
-            PetscCall(comm_async_probe_and_receive_prime(x_block_jacobi,
-                                                         rcv_buffer, vec_local_size, message_source, idx_non_current_block,
-                                                         &dependency_received, &neighbor_current_iteration,
-                                                         &rcv_pack_buffer, NewerDependencies_global, LastIteration_global,
-                                                         state, PhaseTag, &scatter_ctx, NewerDependencies_local, proc_local_rank));
+            // PetscCall(comm_async_probe_and_receive_prime(x_block_jacobi,
+            //                                              rcv_buffer, vec_local_size, message_source, idx_non_current_block,
+            //                                              &dependency_received, &neighbor_current_iteration,
+            //                                              &rcv_pack_buffer, NewerDependencies_global, LastIteration_global,
+            //                                              state, PhaseTag, &scatter_ctx, NewerDependencies_local, proc_local_rank));
 
             PetscCall(updateLocalRHS(A_block_jacobi_subMat[idx_non_current_block], x_block_jacobi[idx_non_current_block],
                                      b_block_jacobi[rank_jacobi_block], local_right_side_vector));
@@ -409,6 +414,12 @@ int main(int argc, char **argv)
             PetscCall(comm_async_test_and_send_prime(PhaseTag, number_of_inner_times_outer_iterations, x_block_jacobi, send_buffer,
                                                      &send_data_request, vec_local_size, message_dest,
                                                      rank_jacobi_block, &send_pack_buffer));
+
+            PetscCall(comm_async_probe_and_receive_prime(x_block_jacobi,
+                                                         rcv_buffer, vec_local_size, message_source, idx_non_current_block,
+                                                         &dependency_received, &neighbor_current_iteration,
+                                                         &rcv_pack_buffer, NewerDependencies_global, LastIteration_global,
+                                                         state, PhaseTag, &scatter_ctx, NewerDependencies_local, proc_local_rank));
 
             /*remplir ici les colonnes de R de sorte que la taille de R soit n x s (attention, nous avons une nouvelle definition du s)*/
             PetscCall(VecZeroEntries(vec_buffer));
@@ -432,7 +443,8 @@ int main(int argc, char **argv)
         // PetscCall(outer_solver(comm_jacobi_block, outer_ksp, vec_buffer, R, S, R_transpose_R, vec_R_transpose_times_b, alpha, b_block_jacobi[rank_jacobi_block], rank_jacobi_block, s, number_of_iterations));
         // PetscCall(outer_solver_cgne(comm_jacobi_block,outer_ksp,vec_buffer,R,S,alpha,b_block_jacobi[rank_jacobi_block],rank_jacobi_block,number_of_iterations));
         PetscCall(VecCopy(vec_buffer, x_block_jacobi[rank_jacobi_block])); // Mise à jour du vecteur solution local
-        PetscCall(comm_sync_send_and_receive(x_block_jacobi, vec_local_size, message_dest, message_source, rank_jacobi_block, idx_non_current_block));
+        // PetscCall(comm_sync_send_and_receive(x_block_jacobi, vec_local_size, message_dest, message_source, rank_jacobi_block, idx_non_current_block));
+        PetscCall(local_comm_sync_send_and_receive(x_block_jacobi, vec_local_size, message_dest, message_source, rank_jacobi_block, idx_non_current_block));
 
         // ===============================INSERER ICI L'ECHANGE DE DONNÉES==============================================
         //
@@ -452,38 +464,48 @@ int main(int argc, char **argv)
 
         PetscCall(printResidualNorm(comm_jacobi_block, rank_jacobi_block, approximation_residual_infinity_norm, number_of_iterations));
 
-        if (proc_local_rank == 0) // ONLY root node from each block check for convergence
+        // if (proc_local_rank == 0) // ONLY root node from each block check for convergence
+        // {
+
+        //     if (approximation_residual_infinity_norm <= PetscMax(absolute_tolerance, relative_tolerance))
+        //     {
+
+        //         UnderThreashold = PETSC_TRUE;
+        //     }
+        //     else
+        //     {
+        //         UnderThreashold = PETSC_FALSE;
+        //     }
+
+        //     // Main convergence detection mechanism
+        //     PetscCall(comm_async_convDetection_prime(ACTUAL_PARAMS_POINTERS));
+
+        //     // local convergence
+        //     PetscCall(receive_partial_CV(ACTUAL_PARAMS_POINTERS, proc_global_rank));
+
+        //     // receive verificication phase
+        //     PetscCall(receive_verification(ACTUAL_PARAMS_POINTERS));
+
+        //     // response after verificiation
+        //     PetscCall(receive_response(ACTUAL_PARAMS_POINTERS));
+
+        //     // receive final verdict
+        //     PetscCall(receive_verdict(ACTUAL_PARAMS_POINTERS));
+        // }
+
+        // PetscCallMPI(MPI_Bcast(&state, 1, MPIU_INT, LOCAL_ROOT_NODE, comm_jacobi_block));
+        // PetscCallMPI(MPI_Bcast(&PhaseTag, 1, MPIU_INT, LOCAL_ROOT_NODE, comm_jacobi_block));
+
+        // =====================================================================
+        //
+        // =====================================================================
+        if (approximation_residual_infinity_norm <= PetscMax(absolute_tolerance, relative_tolerance))
         {
-
-            if (approximation_residual_infinity_norm <= PetscMax(absolute_tolerance, relative_tolerance))
-            {
-
-                UnderThreashold = PETSC_TRUE;
-            }
-            else
-            {
-                UnderThreashold = PETSC_FALSE;
-            }
-
-            // Main convergence detection mechanism
-            PetscCall(comm_async_convDetection_prime(ACTUAL_PARAMS_POINTERS));
-
-            // local convergence
-            PetscCall(receive_partial_CV(ACTUAL_PARAMS_POINTERS, proc_global_rank));
-
-            // receive verificication phase
-            PetscCall(receive_verification(ACTUAL_PARAMS_POINTERS));
-
-            // response after verificiation
-            PetscCall(receive_response(ACTUAL_PARAMS_POINTERS));
-
-            // receive final verdict
-            PetscCall(receive_verdict(ACTUAL_PARAMS_POINTERS));
+            state = FINISHED;
         }
-
-        PetscCallMPI(MPI_Bcast(&state, 1, MPIU_INT, LOCAL_ROOT_NODE, comm_jacobi_block));
-        PetscCallMPI(MPI_Bcast(&PhaseTag, 1, MPIU_INT, LOCAL_ROOT_NODE, comm_jacobi_block));
-        // PetscCall(PetscPrintf(comm_jacobi_block, "[rank %d]   STATE %d ELECTED %d\n", proc_global_rank, state, ElectedNode));
+        // =============================================================================
+        //
+        // =============================================================================
         number_of_iterations = number_of_iterations + 1;
 
     } while (state != FINISHED);
@@ -625,4 +647,21 @@ int main(int argc, char **argv)
     PetscCall(PetscCommDestroy(&dcomm));
     PetscCall(PetscFinalize());
     return 0;
+}
+
+PetscErrorCode local_comm_sync_send_and_receive(Vec *x_block_jacobi, PetscMPIInt vec_local_size, PetscMPIInt message_dest, PetscMPIInt message_source, PetscMPIInt rank_jacobi_block, PetscMPIInt idx_non_current_block)
+{
+    PetscFunctionBeginUser;
+    const PetscScalar *send_multisplitting_data_buffer = NULL;
+    PetscScalar *rcv_multisplitting_data_buffer = NULL;
+
+    PetscCall(VecGetArrayRead(x_block_jacobi[rank_jacobi_block], &send_multisplitting_data_buffer));
+    PetscCall(VecGetArrayWrite(x_block_jacobi[idx_non_current_block], &rcv_multisplitting_data_buffer));
+
+    PetscCallMPI(MPI_Sendrecv(send_multisplitting_data_buffer, vec_local_size, MPIU_SCALAR, message_dest, TAG_MINIMIZATION_DATA, rcv_multisplitting_data_buffer, vec_local_size, MPIU_SCALAR, message_source, TAG_MINIMIZATION_DATA, MPI_COMM_WORLD, MPI_STATUS_IGNORE));
+
+    PetscCall(VecRestoreArrayRead(x_block_jacobi[rank_jacobi_block], &send_multisplitting_data_buffer));
+    PetscCall(VecRestoreArrayWrite(x_block_jacobi[idx_non_current_block], &rcv_multisplitting_data_buffer));
+
+    PetscFunctionReturn(PETSC_SUCCESS);
 }
