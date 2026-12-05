@@ -33,6 +33,8 @@ PetscErrorCode computeFinalResidualNorm(MPI_Comm comm_jacobi_block, MPI_Comm com
 
 PetscErrorCode computeFinalResidualNorm_new(Mat A_block_jacobi, Vec *x, Vec *b_block_jacobi, PetscInt rank_jacobi_block, PetscInt proc_local_rank, PetscScalar *direct_residual_norm);
 
+PetscErrorCode computeFinalResidualNorm_v1(MPI_Comm comm_jacobi_block, MPI_Comm comm_local_roots, Mat *A_block_jacobi_subMat, Vec *x_block_jacobi, Vec *b_block_jacobi, Vec local_residual, PetscInt rank_jacobi_block, PetscInt proc_local_rank, PetscScalar *direct_residual_norm, PetscInt njacobi_blocks);
+
 // PetscErrorCode computeTheRightHandSideWithInitialGuess(MPI_Comm comm_jacobi_block, VecScatter *scatter_jacobi_vec_part_to_merged_vec, Mat A_block_jacobi, Vec *b, Vec *b_block_jacobi, Vec x_initial_guess, PetscInt rank_jacobi_block, PetscInt jacobi_block_size, PetscInt nprocs_per_jacobi_block, PetscInt proc_local_rank);
 PetscErrorCode computeTheRightHandSideWithInitialGuess(MPI_Comm comm_jacobi_block, VecScatter *scatter_jacobi_vec_part_to_merged_vec, Mat A_block_jacobi, Vec b, Vec *b_block_jacobi, Vec u, PetscInt rank_jacobi_block, PetscMPIInt message_source, PetscMPIInt message_dest);
 
@@ -83,6 +85,9 @@ PetscErrorCode outer_solver_lsqr(MPI_Comm comm_jacobi_block, KSP outer_ksp, Vec 
 PetscErrorCode outer_solver_cgne(MPI_Comm comm_jacobi_block, KSP outer_ksp, Vec final_solution, Mat R, Mat S, Vec intermediate_solution_alpha, Vec b, PetscInt rank_jacobi_block, PetscInt outer_iteration_number);
 
 PetscErrorCode computeError(Vec x, Vec u, PetscScalar *error);
+
+PetscErrorCode computeError_v1(Vec *x_block_jacobi, PetscScalar *error, PetscInt njacobi_blocks);
+
 
 PetscErrorCode computelocalResidualNorm(Mat A_block_jacobi, Vec x, Vec *b_block_jacobi, PetscInt rank_jacobi_block, PetscInt proc_local_rank, PetscScalar *direct_residual_norm);
 

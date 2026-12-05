@@ -594,6 +594,51 @@ PetscErrorCode computeFinalResidualNorm(MPI_Comm comm_jacobi_block, MPI_Comm com
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
+
+/// @brief Replace previous function computeFinalResidualNorm which depends on merging subvectors x_block_jacobi into one vector x, before computing the error
+/// @param comm_jacobi_block 
+/// @param comm_local_roots 
+/// @param A_block_jacobi_subMat 
+/// @param x_block_jacobi 
+/// @param b_block_jacobi 
+/// @param local_residual 
+/// @param rank_jacobi_block 
+/// @param proc_local_rank 
+/// @param direct_residual_norm 
+/// @param njacobi_blocks 
+/// @return 
+PetscErrorCode computeFinalResidualNorm_v1(MPI_Comm comm_jacobi_block, MPI_Comm comm_local_roots, Mat *A_block_jacobi_subMat, Vec *x_block_jacobi, Vec *b_block_jacobi, Vec local_residual, PetscInt rank_jacobi_block, PetscInt proc_local_rank, PetscScalar *direct_residual_norm, PetscInt njacobi_blocks)
+{
+    PetscFunctionBegin;
+    Vec vec_buffer = NULL;
+    PetscCall(VecDuplicate(x_block_jacobi[0], &vec_buffer));
+    PetscCall(VecZeroEntries(vec_buffer));
+
+    for (PetscMPIInt i = 0; i < njacobi_blocks; i++)
+    {
+        PetscCall(MatMultAdd(A_block_jacobi_subMat[i], x_block_jacobi[i], vec_buffer, vec_buffer));
+    }
+
+    PetscScalar local_norm = PETSC_MAX_REAL;
+    PetscCall(VecAXPY(vec_buffer, -1.0, b_block_jacobi[rank_jacobi_block]));
+    PetscCall(VecNorm(vec_buffer, NORM_2, &local_norm));
+
+    // PetscCall(PetscPrintf(MPI_COMM_SELF, "Final local residual norm 2 block rank %d = %e \n", rank_jacobi_block, local_norm));
+
+    if (proc_local_rank == LOCAL_ROOT_NODE)
+    {
+        local_norm = local_norm * local_norm;
+        PetscCallMPI(MPI_Allreduce(&local_norm, direct_residual_norm, 1, MPIU_SCALAR, MPI_SUM, comm_local_roots));
+        // (*direct_residual_norm) = sqrt(*direct_residual_norm);
+        (*direct_residual_norm) = PetscSqrtScalar(*direct_residual_norm);
+    }
+
+    PetscCallMPI(MPI_Bcast(direct_residual_norm, 1, MPIU_SCALAR, LOCAL_ROOT_NODE, comm_jacobi_block));
+    // PetscCall(PetscPrintf(MPI_COMM_WORLD, " Total number of iterations: %d   ====  Direct norm 2 ====  %e \n", number_of_iterations, direct_global_residual_norm2));
+    PetscFunctionReturn(PETSC_SUCCESS);
+}
+
+
 PetscErrorCode computeFinalResidualNorm_new(Mat A_block_jacobi, Vec *x, Vec *b_block_jacobi, PetscInt rank_jacobi_block, PetscInt proc_local_rank, PetscScalar *direct_residual_norm)
 {
   PetscFunctionBegin;
@@ -1069,6 +1114,41 @@ PetscErrorCode computeError(Vec x, Vec u, PetscScalar *error)
 
   PetscFunctionReturn(PETSC_SUCCESS);
 }
+
+/// @brief Replace previous function computeError which depends on merging subvectors x_block_jacobi into one vector x, before computing the error
+/// @param x_block_jacobi 
+/// @param error 
+/// @param njacobi_blocks 
+/// @return 
+PetscErrorCode computeError_v1(Vec *x_block_jacobi, PetscScalar *error, PetscInt njacobi_blocks)
+{
+    PetscFunctionBegin;
+
+    (*error) = 0.0;
+
+    Vec vec_buffer = NULL;
+    Vec unitary = NULL;
+    PetscScalar errors[njacobi_blocks];
+
+    PetscCall(VecDuplicate(x_block_jacobi[0], &vec_buffer));
+    PetscCall(VecZeroEntries(vec_buffer));
+    PetscCall(VecDuplicate(x_block_jacobi[0], &unitary));
+    PetscCall(VecSet(unitary, 1.0));
+
+    for (PetscMPIInt i = 0; i < njacobi_blocks; i++)
+    {
+        PetscCall(VecWAXPY(vec_buffer, -1.0, unitary, x_block_jacobi[i]));
+        PetscCall(VecNorm(vec_buffer, NORM_2, &errors[i]));
+        (*error) += (errors[i] * errors[i]);
+    }
+
+    (*error) = PetscSqrtScalar(*error);
+    PetscCall(VecDestroy(&vec_buffer));
+    PetscCall(VecDestroy(&unitary));
+
+    PetscFunctionReturn(PETSC_SUCCESS);
+}
+
 
 PetscErrorCode outer_solver_norm_equation(MPI_Comm comm_jacobi_block, KSP outer_ksp, Vec final_solution, Mat R, Mat S, Vec intermediate_solution_alpha, Vec b, PetscInt rank_jacobi_block, PetscInt outer_iteration_number)
 {
