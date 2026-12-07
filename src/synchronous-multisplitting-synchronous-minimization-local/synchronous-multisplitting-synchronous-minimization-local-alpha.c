@@ -19,6 +19,7 @@ int main(int argc, char **argv)
   Vec b = NULL; // right hand side vector
   Vec u = NULL;
   PetscInt s;
+  PetscInt m_splittings_iterations = 4;
   PetscInt nprocs;
   PetscMPIInt proc_global_rank;
   PetscInt n_mesh_lines = 4;
@@ -70,6 +71,7 @@ int main(int argc, char **argv)
   PetscCall(PetscOptionsGetInt(NULL, NULL, "-m", &n_mesh_lines, NULL));
   PetscCall(PetscOptionsGetInt(NULL, NULL, "-n", &n_mesh_columns, NULL));
   PetscCall(PetscOptionsGetInt(NULL, NULL, "-s", &s, NULL));
+  PetscCall(PetscOptionsGetInt(NULL, NULL, "-ms", &m_splittings_iterations, NULL));
   PetscCall(PetscOptionsGetInt(NULL, NULL, "-npb", &nprocs_per_jacobi_block, NULL));
   PetscCall(PetscOptionsGetReal(NULL, NULL, "-rtol", &relative_tolerance, NULL));
 
@@ -124,7 +126,7 @@ int main(int argc, char **argv)
   PetscCall(poisson2DMatrix(&A_block_jacobi, n_mesh_lines, n_mesh_columns, rank_jacobi_block, njacobi_blocks));
 
   /* Nouvelles variables*/
-  PetscInt m_splittings_iterations = 4;
+
   PetscInt splitting_iterations_count = 0;
   Vec vec_buffer;
   PetscScalar scalar_buffer = 0;
