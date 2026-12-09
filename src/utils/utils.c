@@ -1227,7 +1227,6 @@ PetscErrorCode MyConvergeTest(KSP ksp, PetscInt it, PetscReal rnorm, KSPConverge
   return 0;
 }
 
-
 PetscErrorCode AllreduceMatVec(Mat *G, Mat G_p, Vec *h, Vec h_p, Vec *alpha)
 {
   PetscInt m, n, k;
@@ -1273,9 +1272,13 @@ PetscErrorCode AllreduceMatVec(Mat *G, Mat G_p, Vec *h, Vec h_p, Vec *alpha)
     PetscCall(KSPSetFromOptions(local_ksp_solver));
     PetscCall(KSPSolve(local_ksp_solver, *h, *alpha));
 
+    PetscScalar norm;
+    PetscCall(VecNorm(*h, NORM_2, &norm));
+    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "norm of h: %e\n", norm));
+
     PetscInt n_iterations = 0;
     PetscCall(KSPGetIterationNumber(local_ksp_solver, &n_iterations));
-    PetscCall(PetscPrintf(PETSC_COMM_SELF,"Block ... iterations: %d\n",n_iterations));
+    PetscCall(PetscPrintf(PETSC_COMM_SELF, "Block ... iterations: %d\n", n_iterations));
 
     // PetscCall(printOuterSolverIterations(comm_jacobi_block, rank_jacobi_block, n_iterations, outer_iteration_number));
 
