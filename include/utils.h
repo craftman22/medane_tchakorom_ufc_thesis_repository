@@ -7,8 +7,6 @@ PetscErrorCode PetscArrayfill_custom_int(PetscInt *x, PetscInt val, PetscInt n);
 
 PetscErrorCode PetscArrayfill_custom_bool(PetscBool *x, PetscBool val, PetscInt n);
 
-
-
 PetscErrorCode create_matrix_dense(MPI_Comm comm, Mat *mat, PetscInt n, PetscInt m, MatType mat_type);
 PetscErrorCode create_matrix_sparse(MPI_Comm comm, Mat *mat, PetscInt n, PetscInt m, MatType mat_type, PetscInt d_nz, PetscInt o_nz);
 
@@ -88,7 +86,6 @@ PetscErrorCode computeError(Vec x, Vec u, PetscScalar *error);
 
 PetscErrorCode computeError_v1(Vec *x_block_jacobi, PetscScalar *error, PetscInt njacobi_blocks);
 
-
 PetscErrorCode computelocalResidualNorm(Mat A_block_jacobi, Vec x, Vec *b_block_jacobi, PetscInt rank_jacobi_block, PetscInt proc_local_rank, PetscScalar *direct_residual_norm);
 
 PetscErrorCode outer_solver_norm_equation(MPI_Comm comm_jacobi_block, KSP outer_ksp, Vec final_solution, Mat R, Mat S, Vec intermediate_solution_alpha, Vec b, PetscInt rank_jacobi_block, PetscInt outer_iteration_number);
@@ -100,5 +97,7 @@ PetscErrorCode outer_solver_norm_equation_modify_async(MPI_Comm comm_jacobi_bloc
 PetscErrorCode offloadJunk_00001(MPI_Comm comm_jacobi_block, PetscScalar rank_jacobi_block, PetscInt number_of_target);
 
 PetscErrorCode MyConvergeTest(KSP ksp, PetscInt it, PetscReal rnorm, KSPConvergedReason *reason, void *ctx);
+
+PetscErrorCode AllreduceMatVec(Mat *G, Mat G_p, Vec *h, Vec h_p, Vec *alpha);
 
 #endif // SHARED_FUNCTIONS_H
