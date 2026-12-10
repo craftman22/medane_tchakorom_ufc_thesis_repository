@@ -128,10 +128,9 @@ PetscErrorCode create_matrix_dense(MPI_Comm comm, Mat *mat, PetscInt n, PetscInt
   PetscCall(MatSetType(*mat, mat_type));
   PetscCall(MatSetSizes(*mat, PETSC_DECIDE, PETSC_DECIDE, n, m));
   PetscCall(MatSetFromOptions(*mat));
-  // PetscCall(MatSetOption(*mat, MAT_NEW_NONZERO_LOCATION_ERR, PETSC_TRUE));
-  // PetscCall(MatSetOption(*mat, MAT_NO_OFF_PROC_ENTRIES, PETSC_TRUE));
-
-  //  PetscCall(MatSetUp(*mat));
+  PetscCall(MatZeroEntries(*mat));
+  PetscCall(MatAssemblyBegin(*mat, MAT_FINAL_ASSEMBLY));
+  PetscCall(MatAssemblyEnd(*mat, MAT_FINAL_ASSEMBLY));
 
   PetscFunctionReturn(PETSC_SUCCESS);
 }
@@ -469,7 +468,6 @@ PetscErrorCode divideSubDomainIntoBlockMatrices(MPI_Comm comm_jacobi_block, Mat 
 
   for (PetscInt i = 0; i < njacobi_blocks; ++i)
   {
-    // PetscCall(MatGetSubMatrix(A_block_jacobi, is_rows_block_jacobi, is_cols_block_jacobi[i], MAT_INITIAL_MATRIX, &A_block_jacobi_subMat[i]));
     PetscCall(MatCreateSubMatrix(A_block_jacobi, is_rows_block_jacobi, is_cols_block_jacobi[i], MAT_INITIAL_MATRIX, &A_block_jacobi_subMat[i]));
   }
 
@@ -634,6 +632,7 @@ PetscErrorCode computeFinalResidualNorm_v1(MPI_Comm comm_jacobi_block, MPI_Comm 
 
   PetscCallMPI(MPI_Bcast(direct_residual_norm, 1, MPIU_SCALAR, LOCAL_ROOT_NODE, comm_jacobi_block));
   // PetscCall(PetscPrintf(MPI_COMM_WORLD, " Total number of iterations: %d   ====  Direct norm 2 ====  %e \n", number_of_iterations, direct_global_residual_norm2));
+  PetscCall(VecDestroy(&vec_buffer));
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
@@ -1240,7 +1239,7 @@ PetscErrorCode AllreduceMatVec(Mat *G, Mat G_p, Vec *h, Vec h_p, Vec *alpha)
   total = (PetscCount)m * n + k;
 
   /* one allocation, wrapped (no copy) by a dense matrix and a vector */
-  PetscCall(PetscMalloc1(total, &buf));
+  PetscCall(PetscCalloc1(total, &buf));
   PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, m, n, buf, G)); /* lda = m: contiguous */
   PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, k, buf + (PetscCount)m * n, h));
 
@@ -1261,46 +1260,41 @@ PetscErrorCode AllreduceMatVec(Mat *G, Mat G_p, Vec *h, Vec h_p, Vec *alpha)
 #endif
 
   /*here we create a local ksp and start solving*/
-  {
-    KSP local_ksp_solver = NULL;
-    PetscCall(KSPCreate(PETSC_COMM_SELF, &local_ksp_solver));
 
-    PetscCall(KSPSetNormType(local_ksp_solver, KSP_NORM_UNPRECONDITIONED));
-    PetscCall(KSPSetInitialGuessNonzero(local_ksp_solver, PETSC_FALSE));
-    PetscCall(KSPSetOperators(local_ksp_solver, *G, *G));
-    PetscCall(KSPSetOptionsPrefix(local_ksp_solver, "outer_"));
-    PetscCall(KSPSetFromOptions(local_ksp_solver));
-    PetscCall(KSPSolve(local_ksp_solver, *h, *alpha));
+  KSP outer_ksp_solver_p = NULL;
+  PetscCall(KSPCreate(PETSC_COMM_SELF, &outer_ksp_solver_p));
+  PetscCall(KSPSetNormType(outer_ksp_solver_p, KSP_NORM_UNPRECONDITIONED));
+  PetscCall(KSPSetInitialGuessNonzero(outer_ksp_solver_p, PETSC_FALSE));
+  PetscCall(KSPSetOperators(outer_ksp_solver_p, *G, *G));
+  PetscCall(KSPSetOptionsPrefix(outer_ksp_solver_p, "outer_"));
+  PetscCall(KSPSetFromOptions(outer_ksp_solver_p));
+  PetscCall(KSPSolve(outer_ksp_solver_p, *h, *alpha));
 
-    PetscScalar norm;
-    PetscCall(VecNorm(*h, NORM_2, &norm));
-    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "norm of h: %e\n", norm));
+  PetscScalar norm;
+  PetscCall(VecNorm(*h, NORM_2, &norm));
+  PetscCall(PetscPrintf(PETSC_COMM_WORLD, "norm of h: %e\n", norm));
 
-    PetscInt n_iterations = 0;
-    PetscCall(KSPGetIterationNumber(local_ksp_solver, &n_iterations));
-    PetscCall(PetscPrintf(PETSC_COMM_SELF, "Block ... iterations: %d\n", n_iterations));
+  PetscInt n_iterations = 0;
+  PetscCall(KSPGetIterationNumber(outer_ksp_solver_p, &n_iterations));
+  PetscCall(PetscPrintf(PETSC_COMM_SELF, "Block ... iterations: %d\n", n_iterations));
 
-    // PetscCall(printOuterSolverIterations(comm_jacobi_block, rank_jacobi_block, n_iterations, outer_iteration_number));
-
-    // PetscCall(KSPGetPC(*ksp, &pc));
-    // PetscCall(PCSetOptionsPrefix(pc, pc_prefix));
-
-    // PetscCall(PCSetFromOptions(pc));
-  }
-
+  
   /* ownership: MatCreateSeqDense / VecCreateSeqWithArray never free user memory, so attach buf
-     to both objects through a reference-counted container; it is freed with the last of them */
+  to both objects through a reference-counted container; it is freed with the last of them */
   PetscCall(PetscContainerCreate(PETSC_COMM_SELF, &owner));
   PetscCall(PetscContainerSetPointer(owner, buf));
-#if PETSC_VERSION_GE(3, 23, 0)
+  #if PETSC_VERSION_GE(3, 23, 0)
   PetscCall(PetscContainerSetCtxDestroy(owner, PetscCtxDestroyDefault)); /* calls PetscFree */
-#else
+  #else
   PetscCall(PetscContainerSetUserDestroy(owner, PetscContainerUserDestroyDefault)); /* calls PetscFree */
-#endif
+  #endif
   PetscCall(PetscObjectCompose((PetscObject)*G, "shared_buffer", (PetscObject)owner));
   PetscCall(PetscObjectCompose((PetscObject)*h, "shared_buffer", (PetscObject)owner));
   PetscCall(PetscContainerDestroy(&owner)); /* drop our reference; A_prime and x_prime keep theirs */
-
+  
+  PetscCall(KSPDestroy(&outer_ksp_solver_p));
+  PetscCall(MatDestroy(G));
+  PetscCall(VecDestroy(h));
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
