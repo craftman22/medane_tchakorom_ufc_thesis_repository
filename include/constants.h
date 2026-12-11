@@ -23,7 +23,7 @@
 
 #define TAG_INIT 0      
 #define TAG_MULTISPLITTING_DATA 10      
-#define TAG_MINIMIZATION_DATA 20
+#define TAG_MINIMIZATION_DATA 111
 #define TAG_STATUS 30    
 #define TAG_FINAL_DATA_EXCHANGE 40     
 #define TAG_SEND_CV 123  
