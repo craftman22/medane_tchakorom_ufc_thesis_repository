@@ -507,7 +507,7 @@ PetscErrorCode offloadJunk_00001(MPI_Comm comm_jacobi_block, PetscScalar rank_ja
 }
 
 // Initiliaze a KSP context
-PetscErrorCode initializeKSP(MPI_Comm comm_jacobi_block, KSP *ksp, Mat operator_matrix, PetscScalar rank_jacobi_block, PetscBool zero_initial_guess, const char *ksp_prefix, const char *pc_prefix)
+PetscErrorCode initializeKSP(MPI_Comm comm_jacobi_block, KSP *ksp, Mat operator_matrix, PetscScalar rank_jacobi_block, PetscBool zero_initial_guess, const char *ksp_prefix)
 {
   PetscFunctionBeginUser;
   // PC pc = NULL;

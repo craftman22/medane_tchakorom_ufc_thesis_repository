@@ -182,36 +182,11 @@ int main(int argc, char **argv)
   // PetscCall(initializeKSP(comm_jacobi_block, &inner_ksp, A_block_jacobi_subMat[rank_jacobi_block], rank_jacobi_block, PETSC_FALSE, INNER_KSP_PREFIX, INNER_PC_PREFIX));
   // PetscCall(initializeKSP(comm_jacobi_block, &outer_ksp, R_transpose_R, rank_jacobi_block, PETSC_TRUE, OUTER_KSP_PREFIX, OUTER_PC_PREFIX));
 
-  const char *ksp_prefix;
-  const char *pc_prefix;
-  if (rank_jacobi_block == 0)
-  {
-    ksp_prefix = "inner1_";
-    pc_prefix = "inner1_";
-  }
-
-  if (rank_jacobi_block == 1)
-  {
-    ksp_prefix = "inner2_";
-    pc_prefix = "inner2_";
-  }
-
-  PetscCall(initializeKSP(comm_jacobi_block, &inner_ksp, A_block_jacobi_subMat[rank_jacobi_block], rank_jacobi_block, PETSC_FALSE, ksp_prefix, pc_prefix));
-
-  if (rank_jacobi_block == 0)
-  {
-    ksp_prefix = "outer1_";
-    pc_prefix = "outer1_";
-  }
-
-  if (rank_jacobi_block == 1)
-  {
-    ksp_prefix = "outer2_";
-    pc_prefix = "outer2_";
-  }
-
-  PetscCall(initializeKSP(comm_jacobi_block, &outer_ksp, NULL, rank_jacobi_block, PETSC_TRUE, ksp_prefix, pc_prefix));
-  // PetscCall(KSPSetConvergenceTest(outer_ksp, MyConvergeTest, NULL, NULL));
+  char prefix[32];
+  PetscCall(PetscSNPrintf(prefix, sizeof(prefix), "inner%" PetscInt_FMT "_", rank_jacobi_block + 1));
+  PetscCall(initializeKSP(comm_jacobi_block, &inner_ksp, A_block_jacobi_subMat[rank_jacobi_block], rank_jacobi_block, PETSC_FALSE, prefix));
+  PetscCall(PetscSNPrintf(prefix, sizeof(prefix), "outer%" PetscInt_FMT "_", rank_jacobi_block + 1));
+  PetscCall(initializeKSP(comm_jacobi_block, &outer_ksp, NULL, rank_jacobi_block, PETSC_TRUE, prefix));
   PetscCall(offloadJunk_00001(comm_jacobi_block, rank_jacobi_block, 2));
 
   PetscCall(VecGetLocalSize(x_block_jacobi[rank_jacobi_block], &nlocal_rows_x_block));
