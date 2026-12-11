@@ -14,14 +14,17 @@
 int main(int argc, char **argv)
 {
 
+    /* Row block of the horizontal splitting of matrix A */
     Mat A_block_jacobi = NULL;
-    Vec x = NULL; // vector of unknows
-    Vec b = NULL; // right hand side vector
-    Vec u = NULL;
+    /* Vector of unknown of the linear equation */
+    Vec X = NULL;
+    /* Rigth hand side of the linear equation */
+    Vec B = NULL;
+    /* Unitary vector */
+    Vec U = NULL;
 
     Mat G_p = NULL, G = NULL, R_p = NULL, S_p = NULL;
     Vec h_p = NULL, b_p = NULL, h = NULL, xtilde_p __attribute__((unused)) = NULL;
-    // PetscScalar *G_entries = NULL, *G_p_entries = NULL, *h_p_entries = NULL, *h_entries = NULL;
 
     PetscInt s;
     PetscInt m_splittings_iterations = 4;
@@ -36,7 +39,7 @@ int main(int argc, char **argv)
     PetscInt jacobi_block_size;
     PetscMPIInt nprocs_per_block = 1;
     PetscScalar relative_tolerance = 1e-3;
-    PetscScalar absolute_tolerance = 1e-100;
+    PetscScalar absolute_tolerance = 1e-6;
     PetscSubcomm sub_comm_context;
     MPI_Comm dcomm;
     MPI_Comm comm_of_block;
@@ -120,25 +123,21 @@ int main(int argc, char **argv)
     //
     // ============================================================================
 
+    PetscCall(create_matrix_sparse(comm_of_block, &A_block_jacobi, n_mesh_points / nBlocks, n_mesh_points, MATMPIAIJ, 5, 5));
+    PetscCall(poisson2DMatrix(&A_block_jacobi, n_mesh_lines, n_mesh_columns, idx_b, nBlocks));
+    PetscCall(create_matrix_dense(comm_of_block, &R, n_mesh_points / nBlocks, s, MATMPIDENSE));
+    PetscCall(create_matrix_dense(comm_of_block, &S, n_mesh_points / nBlocks, s, MATMPIDENSE));
+    PetscCall(create_vector(comm_of_block, &X, n_mesh_points, VECMPI));
+    PetscCall(VecDuplicate(X, &B));
+    PetscCall(VecDuplicate(X, &U));
+    PetscCall(VecSet(U, ONE));
     for (PetscInt i = 0; i < nBlocks; i++)
     {
         PetscCall(create_vector(comm_of_block, &B_b[i], jacobi_block_size, VECMPI));
         PetscCall(create_vector(comm_of_block, &X_b[i], jacobi_block_size, VECMPI));
         PetscCall(create_vector(comm_of_block, &X_b_old[i], jacobi_block_size, VECMPI));
     }
-
-    PetscCall(create_matrix_sparse(comm_of_block, &A_block_jacobi, n_mesh_points / nBlocks, n_mesh_points, MATMPIAIJ, 5, 5));
-    PetscCall(poisson2DMatrix(&A_block_jacobi, n_mesh_lines, n_mesh_columns, idx_b, nBlocks));
-
     PetscCall(VecDuplicate(X_b[idx_b], &vec_buffer));
-
-    PetscCall(create_matrix_dense(comm_of_block, &R, n_mesh_points / nBlocks, s, MATMPIDENSE));
-    PetscCall(create_matrix_dense(comm_of_block, &S, n_mesh_points / nBlocks, s, MATMPIDENSE));
-    PetscCall(create_vector(comm_of_block, &x, n_mesh_points, VECMPI));
-
-    PetscCall(VecDuplicate(x, &b));
-    PetscCall(VecDuplicate(x, &u));
-    PetscCall(VecSet(u, ONE));
 
     PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, s, s, NULL, &G_p)); /* lda = m: contiguous */
     PetscCall(VecCreateSeq(PETSC_COMM_SELF, s, &h_p));
@@ -154,12 +153,12 @@ int main(int argc, char **argv)
     for (PetscMPIInt i = 0; i < nBlocks; i++)
     {
         PetscCall(ISCreateStride(comm_of_block, jacobi_block_size, (i * (jacobi_block_size)), ONE, &is_merged_vec[i]));
-        PetscCall(VecScatterCreate(B_b[i], is_jacobi_vec_parts, b, is_merged_vec[i], &scatter_jacobi_vec_part_to_merged_vec[i]));
+        PetscCall(VecScatterCreate(B_b[i], is_jacobi_vec_parts, B, is_merged_vec[i], &scatter_jacobi_vec_part_to_merged_vec[i]));
     }
 
-    PetscCall(computeTheRightHandSideWithInitialGuess(comm_of_block, scatter_jacobi_vec_part_to_merged_vec,
-                                                      A_block_jacobi, b, B_b, u, idx_b,
-                                                      message_source_p, message_dest_p));
+    PetscCall(computeTheRightHandSide(comm_of_block, scatter_jacobi_vec_part_to_merged_vec,
+                                      A_block_jacobi, B, B_b, U, idx_b,
+                                      message_source_p, message_dest_p));
 
     char prefix[32];
     PetscCall(PetscSNPrintf(prefix, sizeof(prefix), "inner%" PetscInt_FMT "_", idx_b + 1));
@@ -186,17 +185,14 @@ int main(int argc, char **argv)
     PetscCall(VecGetLocalSize(B_b[idx_b], &nloc));
     PetscCall(VecCreateSeq(PETSC_COMM_SELF, nloc, &b_p));
 
-    Vec local_residual = NULL;
-    PetscScalar local_norm_0 = 0.0;
-    PetscScalar global_norm_0 = 0.0;
-    PetscCall(VecDuplicate(X_b[idx_b_other], &local_residual));
-    PetscCall(MatResidual(A_block_jacobi, B_b[idx_b], x, local_residual));
-    PetscCall(VecNorm(local_residual, NORM_2, &local_norm_0));
-
-    PetscCall(PetscPrintf(comm_of_block, "Rank block %d [local] b norm : %e \n", idx_b, local_norm_0));
-
-    PetscCall(computeFinalResidualNorm(comm_of_block, comm_local_roots, A_block_jacobi, x, B_b, local_residual, idx_b, rank_local_to_block, &global_norm_0));
-    PetscCall(PetscPrintf(comm_of_block, "Rank block %d [global] b norm : %e \n", idx_b, global_norm_0));
+    PetscScalar buffer = 0.0;
+    PetscScalar B_norm2 = 0.0;
+    PetscCall(VecNorm(B, NORM_2, &buffer));
+    B_norm2 = buffer;
+    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "[Rank block %d]: Norm of B : %e \n", idx_b, buffer));
+    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "[Rank block %d]: Norm of B * relative tolerance (%e): %e \n", idx_b, relative_tolerance, relative_tolerance * B_norm2));
+    PetscCall(VecNorm(B_b[idx_b], NORM_2, &buffer));
+    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "[Rank block %d] Norm of B_b[..]: %e \n", idx_b, buffer));
 
     PetscCall(PetscBarrier(NULL));
     double start_time, end_time;
@@ -259,7 +255,7 @@ int main(int argc, char **argv)
         PetscCall(comm_sync_send_and_receive(X_b, vec_local_size, message_dest_p, message_source_p, idx_b, idx_b_other));
         PetscCall(VecRestoreLocalVector(B_b[idx_b], b_p));
 
-        if (norm <= PetscMax(absolute_tolerance, relative_tolerance))
+        if (norm <= PetscMax(absolute_tolerance, relative_tolerance * B_norm2))
         {
             state = FINISHED;
         }
@@ -286,7 +282,7 @@ int main(int argc, char **argv)
     PetscCall(VecRestoreLocalVector(B_b[idx_b], b_p));
 
     PetscScalar error;
-    PetscCall(computeError(x, u, &error));
+    PetscCall(computeError(X, U, &error));
     PetscCall(PetscPrintf(PETSC_COMM_WORLD, "Erreur : %e \n", error));
 
     // END OF PROGRAM  - FREE MEMORY
@@ -301,15 +297,13 @@ int main(int argc, char **argv)
         PetscCall(VecScatterDestroy(&scatter_jacobi_vec_part_to_merged_vec[i]));
 
     PetscCall(VecDestroy(&local_rhs));
-    PetscCall(VecDestroy(&local_residual));
-    PetscCall(VecDestroy(&x));
-    PetscCall(VecDestroy(&b));
-    PetscCall(VecDestroy(&u));
+    PetscCall(VecDestroy(&X));
+    PetscCall(VecDestroy(&B));
+    PetscCall(VecDestroy(&U));
     PetscCall(VecDestroy(&alpha_p));
     PetscCall(VecDestroy(&h_p));
     PetscCall(VecDestroy(&xtilde_p));
     PetscCall(VecDestroy(&b_p));
-
     PetscCall(VecDestroy(&vec_buffer));
     for (PetscInt i = 0; i < nBlocks; i++)
     {
@@ -348,13 +342,13 @@ int main(int argc, char **argv)
 // PetscCall(computeFinalResidualNorm_v1(comm_of_block, comm_local_roots, A_i_j, X_b, B_b, local_residual, idx_b, rank_local_to_block, &norm, nBlocks));
 // PetscCall(printFinalResidualNorm(norm));
 
-//   PetscCall(PetscObjectSetName((PetscObject)b, "b"));
-//     PetscCall(PetscObjectSetName((PetscObject)x, "x"));
+//   PetscCall(PetscObjectSetName((PetscObject)B, "B"));
+//     PetscCall(PetscObjectSetName((PetscObject)X, "X"));
 //     PetscCall(PetscObjectSetName((PetscObject)X_b[idx_b], "X_b"));
 //     PetscCall(PetscObjectSetName((PetscObject)X_b_old[idx_b], "X_b_old1"));
 //     PetscCall(PetscObjectSetName((PetscObject)X_b_old[idx_b_other], "X_b_old2"));
 //     PetscCall(PetscObjectSetName((PetscObject)X_b[idx_b_other], "X_b_other"));
-//     PetscCall(PetscObjectSetName((PetscObject)u, "u"));
+//     PetscCall(PetscObjectSetName((PetscObject)U, "U"));
 //     PetscCall(PetscObjectSetName((PetscObject)B_b[idx_b], "B_b"));
 //     PetscCall(PetscObjectSetName((PetscObject)B_b[idx_b_other], "B_b_other"));
 //     PetscCall(PetscObjectSetName((PetscObject)local_residual, "local_residual"));

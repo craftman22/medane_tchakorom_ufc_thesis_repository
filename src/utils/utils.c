@@ -161,6 +161,7 @@ PetscErrorCode create_vector(MPI_Comm comm, Vec *vec, PetscInt n, VecType vec_ty
   PetscCall(VecSetSizes(*vec, PETSC_DECIDE, n));
   PetscCall(VecSetType(*vec, vec_type));
   PetscCall(VecSetFromOptions(*vec));
+  PetscCall(VecZeroEntries(*vec));
   // PetscCall(VecSetUp(*vec));
 
   PetscFunctionReturn(PETSC_SUCCESS);
@@ -678,8 +679,18 @@ PetscErrorCode computeFinalResidualNorm_new(Mat A_block_jacobi, Vec *x, Vec *b_b
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
-// Compute the right hand side b in each block and then assemble the vector b
-PetscErrorCode computeTheRightHandSideWithInitialGuess(MPI_Comm comm_jacobi_block, VecScatter *scatter_jacobi_vec_part_to_merged_vec, Mat A_block_jacobi, Vec b, Vec *b_block_jacobi, Vec u, PetscInt rank_jacobi_block, PetscMPIInt message_source, PetscMPIInt message_dest)
+/// @brief Compute the right hand side with entries of unknown X set as unitary vector ( AX = B , X = unitary vector)
+/// @param comm_jacobi_block 
+/// @param scatter_jacobi_vec_part_to_merged_vec 
+/// @param A_block_jacobi 
+/// @param b 
+/// @param b_block_jacobi 
+/// @param u 
+/// @param rank_jacobi_block 
+/// @param message_source 
+/// @param message_dest 
+/// @return 
+PetscErrorCode computeTheRightHandSide(MPI_Comm comm_jacobi_block, VecScatter *scatter_jacobi_vec_part_to_merged_vec, Mat A_block_jacobi, Vec b, Vec *b_block_jacobi, Vec u, PetscInt rank_jacobi_block, PetscMPIInt message_source, PetscMPIInt message_dest)
 {
   PetscFunctionBegin;
   PetscCall(MatMult(A_block_jacobi, u, b_block_jacobi[rank_jacobi_block]));
