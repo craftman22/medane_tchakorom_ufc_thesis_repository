@@ -24,20 +24,20 @@ int main(int argc, char **argv)
     Vec U = NULL;
 
     Mat G_p = NULL, G = NULL, R_p = NULL, S_p = NULL;
-    Vec h_p = NULL, b_p = NULL, h = NULL, xtilde_p __attribute__((unused)) = NULL;
+    Vec h_p = NULL, b_p = NULL, h = NULL, xtilde_p = NULL;
 
     PetscInt s;
-    PetscInt m_splittings_iterations = 4;
+    PetscInt nSplittings_iterations = 4;
     PetscMPIInt nprocs;
     PetscMPIInt rank_global;
-    PetscInt n_mesh_lines = 4;
-    PetscInt n_mesh_columns = 4;
+    PetscInt ngrid_points_axis_x = 4;
+    PetscInt ngrid_points_axis_y = 4;
     PetscMPIInt nBlocks;
     PetscMPIInt idx_b;
     PetscMPIInt rank_local_to_block;
-    PetscInt n_mesh_points;
-    PetscInt jacobi_block_size;
-    PetscMPIInt nprocs_per_block = 1;
+    PetscInt ngrid_points;
+    PetscInt ngrid_points_b;
+    PetscMPIInt nprocs_b = 1;
     PetscScalar relative_tolerance = 1e-3;
     PetscScalar absolute_tolerance = 1e-6;
     PetscSubcomm sub_comm_context;
@@ -45,7 +45,7 @@ int main(int argc, char **argv)
     MPI_Comm comm_of_block;
 
     IS is_jacobi_vec_parts = NULL;
-    PetscInt number_of_iterations = ZERO;
+    PetscInt n_outer_iterations = ZERO;
     PetscMPIInt idx_b_other;
     KSP inner_ksp_solver = NULL;
 
@@ -68,18 +68,18 @@ int main(int argc, char **argv)
 
     /* Getting applications arguments */
 
-    PetscCall(PetscOptionsGetInt(NULL, NULL, "-m", &n_mesh_lines, NULL));
-    PetscCall(PetscOptionsGetInt(NULL, NULL, "-n", &n_mesh_columns, NULL));
+    PetscCall(PetscOptionsGetInt(NULL, NULL, "-m", &ngrid_points_axis_x, NULL));
+    PetscCall(PetscOptionsGetInt(NULL, NULL, "-n", &ngrid_points_axis_y, NULL));
     PetscCall(PetscOptionsGetInt(NULL, NULL, "-s", &s, NULL));
-    PetscCall(PetscOptionsGetInt(NULL, NULL, "-ms", &m_splittings_iterations, NULL));
-    PetscCall(PetscOptionsGetInt(NULL, NULL, "-npb", &nprocs_per_block, NULL));
+    PetscCall(PetscOptionsGetInt(NULL, NULL, "-ms", &nSplittings_iterations, NULL));
+    PetscCall(PetscOptionsGetInt(NULL, NULL, "-npb", &nprocs_b, NULL));
     PetscCall(PetscOptionsGetReal(NULL, NULL, "-rtol", &relative_tolerance, NULL));
 
-    PetscCall(computeDimensionRelatedVariables(nprocs, nprocs_per_block, rank_global,
-                                               n_mesh_lines, n_mesh_columns, &nBlocks,
+    PetscCall(computeDimensionRelatedVariables(nprocs, nprocs_b, rank_global,
+                                               ngrid_points_axis_x, ngrid_points_axis_y, &nBlocks,
                                                &idx_b, &rank_local_to_block,
-                                               &n_mesh_points, &jacobi_block_size));
-    PetscAssert((n_mesh_points % nprocs == 0), PETSC_COMM_WORLD, PETSC_ERR_ARG_SIZ,
+                                               &ngrid_points, &ngrid_points_b));
+    PetscAssert((ngrid_points % nprocs == 0), PETSC_COMM_WORLD, PETSC_ERR_ARG_SIZ,
                 "Number of grid points should be divisible by the number of procs \n Programm exit ...\n");
 
     /*subComms creation*/
@@ -91,7 +91,7 @@ int main(int argc, char **argv)
     PetscCall(PetscSubcommSetType(sub_comm_context, PETSC_SUBCOMM_CONTIGUOUS));
     comm_of_block = PetscSubcommChild(sub_comm_context);
     MPI_Comm comm_local_roots; // communicator only for local root procs
-    int color = (rank_global == 0 || rank_global == nprocs_per_block) ? 0 : MPI_UNDEFINED;
+    int color = (rank_global == 0 || rank_global == nprocs_b) ? 0 : MPI_UNDEFINED;
     PetscCallMPI(MPI_Comm_split(MPI_COMM_WORLD, color, 0, &comm_local_roots));
 
     idx_b_other = (idx_b == ZERO) ? ONE : ZERO;
@@ -104,38 +104,27 @@ int main(int argc, char **argv)
     IS is_merged_vec[nBlocks];
 
     Vec alpha_p = NULL;
-    PetscMPIInt message_source_p = (idx_b_other * nprocs_per_block) + rank_local_to_block;
-    PetscMPIInt message_dest_p = (idx_b_other * nprocs_per_block) + rank_local_to_block;
-    PetscMPIInt other_block_current_iteration __attribute__((unused)) = -1;
-    PetscMPIInt current_number_of_iterations __attribute__((unused)) = -1;
-
-    // =============================================================================
-    //
-    // =============================================================================
+    PetscMPIInt message_source_p = (idx_b_other * nprocs_b) + rank_local_to_block;
+    PetscMPIInt message_dest_p = (idx_b_other * nprocs_b) + rank_local_to_block;
 
     State state = NORMAL;
-    PetscScalar *temp_buffer = NULL;
-    PetscInt message_received __attribute__((unused)) = 0;
+    PetscScalar *scalar_pointer_buffer = NULL;
     PetscInt splitting_iterations_count = 0;
     Vec vec_buffer;
 
-    // ============================================================================
-    //
-    // ============================================================================
-
-    PetscCall(create_matrix_sparse(comm_of_block, &A_block_jacobi, n_mesh_points / nBlocks, n_mesh_points, MATMPIAIJ, 5, 5));
-    PetscCall(poisson2DMatrix(&A_block_jacobi, n_mesh_lines, n_mesh_columns, idx_b, nBlocks));
-    PetscCall(create_matrix_dense(comm_of_block, &R, n_mesh_points / nBlocks, s, MATMPIDENSE));
-    PetscCall(create_matrix_dense(comm_of_block, &S, n_mesh_points / nBlocks, s, MATMPIDENSE));
-    PetscCall(create_vector(comm_of_block, &X, n_mesh_points, VECMPI));
+    PetscCall(create_matrix_sparse(comm_of_block, &A_block_jacobi, ngrid_points / nBlocks, ngrid_points, MATMPIAIJ, 5, 5));
+    PetscCall(poisson2DMatrix(&A_block_jacobi, ngrid_points_axis_x, ngrid_points_axis_y, idx_b, nBlocks));
+    PetscCall(create_matrix_dense(comm_of_block, &R, ngrid_points / nBlocks, s, MATMPIDENSE));
+    PetscCall(create_matrix_dense(comm_of_block, &S, ngrid_points / nBlocks, s, MATMPIDENSE));
+    PetscCall(create_vector(comm_of_block, &X, ngrid_points, VECMPI));
     PetscCall(VecDuplicate(X, &B));
     PetscCall(VecDuplicate(X, &U));
     PetscCall(VecSet(U, ONE));
     for (PetscInt i = 0; i < nBlocks; i++)
     {
-        PetscCall(create_vector(comm_of_block, &B_b[i], jacobi_block_size, VECMPI));
-        PetscCall(create_vector(comm_of_block, &X_b[i], jacobi_block_size, VECMPI));
-        PetscCall(create_vector(comm_of_block, &X_b_old[i], jacobi_block_size, VECMPI));
+        PetscCall(create_vector(comm_of_block, &B_b[i], ngrid_points_b, VECMPI));
+        PetscCall(create_vector(comm_of_block, &X_b[i], ngrid_points_b, VECMPI));
+        PetscCall(create_vector(comm_of_block, &X_b_old[i], ngrid_points_b, VECMPI));
     }
     PetscCall(VecDuplicate(X_b[idx_b], &vec_buffer));
 
@@ -146,19 +135,20 @@ int main(int argc, char **argv)
 
     PetscCall(divideSubDomainIntoBlockMatrices(comm_of_block, A_block_jacobi, A_i_j,
                                                is_cols_block_jacobi, idx_b, nBlocks,
-                                               rank_local_to_block, nprocs_per_block));
+                                               rank_local_to_block, nprocs_b));
 
-    PetscCall(ISCreateStride(comm_of_block, jacobi_block_size, ZERO, ONE, &is_jacobi_vec_parts));
+    PetscCall(ISCreateStride(comm_of_block, ngrid_points_b, ZERO, ONE, &is_jacobi_vec_parts));
 
     for (PetscMPIInt i = 0; i < nBlocks; i++)
     {
-        PetscCall(ISCreateStride(comm_of_block, jacobi_block_size, (i * (jacobi_block_size)), ONE, &is_merged_vec[i]));
+        PetscCall(ISCreateStride(comm_of_block, ngrid_points_b, (i * (ngrid_points_b)), ONE, &is_merged_vec[i]));
         PetscCall(VecScatterCreate(B_b[i], is_jacobi_vec_parts, B, is_merged_vec[i], &scatter_jacobi_vec_part_to_merged_vec[i]));
     }
 
     PetscCall(computeTheRightHandSide(comm_of_block, scatter_jacobi_vec_part_to_merged_vec,
                                       A_block_jacobi, B, B_b, U, idx_b,
                                       message_source_p, message_dest_p));
+    PetscCall(VecDestroy(&U));
 
     char prefix[32];
     PetscCall(PetscSNPrintf(prefix, sizeof(prefix), "inner%" PetscInt_FMT "_", idx_b + 1));
@@ -168,7 +158,7 @@ int main(int argc, char **argv)
     PetscCall(offloadJunk_00001(comm_of_block, idx_b, 2));
 
     PetscCall(VecGetLocalSize(X_b[idx_b], &vec_local_size));
-    PetscCall(PetscCalloc1(vec_local_size, &temp_buffer));
+    PetscCall(PetscCalloc1(vec_local_size, &scalar_pointer_buffer));
 
     PetscCall(VecCreateSeq(PETSC_COMM_SELF, vec_local_size, &xtilde_p));
 
@@ -185,14 +175,14 @@ int main(int argc, char **argv)
     PetscCall(VecGetLocalSize(B_b[idx_b], &nloc));
     PetscCall(VecCreateSeq(PETSC_COMM_SELF, nloc, &b_p));
 
-    PetscScalar buffer = 0.0;
+    PetscScalar scalar_buffer = 0.0;
     PetscScalar B_norm2 = 0.0;
-    PetscCall(VecNorm(B, NORM_2, &buffer));
-    B_norm2 = buffer;
-    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "[Rank block %d]: Norm of B : %e \n", idx_b, buffer));
+    PetscCall(VecNorm(B, NORM_2, &scalar_buffer));
+    B_norm2 = scalar_buffer;
+    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "[Rank block %d]: Norm of B : %e \n", idx_b, scalar_buffer));
     PetscCall(PetscPrintf(PETSC_COMM_WORLD, "[Rank block %d]: Norm of B * relative tolerance (%e): %e \n", idx_b, relative_tolerance, relative_tolerance * B_norm2));
-    PetscCall(VecNorm(B_b[idx_b], NORM_2, &buffer));
-    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "[Rank block %d] Norm of B_b[..]: %e \n", idx_b, buffer));
+    PetscCall(VecNorm(B_b[idx_b], NORM_2, &scalar_buffer));
+    PetscCall(PetscPrintf(PETSC_COMM_WORLD, "[Rank block %d] Norm of B_b[..]: %e \n", idx_b, scalar_buffer));
 
     PetscCall(PetscBarrier(NULL));
     double start_time, end_time;
@@ -207,11 +197,11 @@ int main(int argc, char **argv)
 
         splitting_iterations_count = 0;
         n_vectors_inserted = 0;
-        while (splitting_iterations_count < m_splittings_iterations)
+        while (splitting_iterations_count < nSplittings_iterations)
         {
             // n_vectors_inserted = (n_vectors_inserted % s);
             PetscCall(updateLocalRHS(A_i_j[idx_b_other], X_b[idx_b_other], B_b[idx_b], local_rhs));
-            PetscCall(inner_solver(comm_of_block, inner_ksp_solver, A_i_j, X_b, B_b, local_rhs, idx_b, NULL, number_of_iterations));
+            PetscCall(inner_solver(comm_of_block, inner_ksp_solver, A_i_j, X_b, B_b, local_rhs, idx_b, NULL, n_outer_iterations));
 
             PetscCall(VecGetValues(X_b[idx_b], Xi_size_p, vec_local_idx, vector_to_insert_into_matrix_column));
             PetscCall(MatSetValuesLocal(S, Xi_size_p, vec_local_idx, ONE, &n_vectors_inserted, vector_to_insert_into_matrix_column, INSERT_VALUES));
@@ -260,8 +250,8 @@ int main(int argc, char **argv)
             state = FINISHED;
         }
 
-        number_of_iterations = number_of_iterations + 1;
-        PetscCall(MatDestroy(&G)); /* destroy order does not matter; */
+        n_outer_iterations = n_outer_iterations + 1;
+        PetscCall(MatDestroy(&G));
         PetscCall(VecDestroy(&h));
 
     } while (state != FINISHED);
@@ -273,7 +263,7 @@ int main(int argc, char **argv)
     PetscCall(PetscBarrier(NULL));
 
     PetscCall(printElapsedTime(start_time, end_time));
-    PetscCall(printTotalNumberOfIterations_2(comm_of_block, idx_b, number_of_iterations, m_splittings_iterations));
+    PetscCall(printTotalNumberOfIterations_2(comm_of_block, idx_b, n_outer_iterations, nSplittings_iterations));
 
     PetscScalar norm;
     PetscCall(VecGetLocalVector(B_b[idx_b], b_p));
@@ -282,16 +272,15 @@ int main(int argc, char **argv)
     PetscCall(VecRestoreLocalVector(B_b[idx_b], b_p));
 
     PetscScalar error;
-    PetscCall(computeError(X, U, &error));
+    PetscCall(computeError_v1(X_b, &error, nBlocks));
     PetscCall(PetscPrintf(PETSC_COMM_WORLD, "Erreur : %e \n", error));
 
-    // END OF PROGRAM  - FREE MEMORY
+    // END OF SOLVER  - FREE MEMORY
 
     PetscCall(PetscBarrier(NULL));
-
     PetscFree(vec_local_idx);
     PetscFree(vector_to_insert_into_matrix_column);
-    PetscCall(PetscFree(temp_buffer));
+    PetscCall(PetscFree(scalar_pointer_buffer));
 
     for (PetscInt i = 0; i < nBlocks; i++)
         PetscCall(VecScatterDestroy(&scatter_jacobi_vec_part_to_merged_vec[i]));
@@ -299,7 +288,7 @@ int main(int argc, char **argv)
     PetscCall(VecDestroy(&local_rhs));
     PetscCall(VecDestroy(&X));
     PetscCall(VecDestroy(&B));
-    PetscCall(VecDestroy(&U));
+
     PetscCall(VecDestroy(&alpha_p));
     PetscCall(VecDestroy(&h_p));
     PetscCall(VecDestroy(&xtilde_p));
@@ -341,6 +330,18 @@ int main(int argc, char **argv)
 
 // PetscCall(computeFinalResidualNorm_v1(comm_of_block, comm_local_roots, A_i_j, X_b, B_b, local_residual, idx_b, rank_local_to_block, &norm, nBlocks));
 // PetscCall(printFinalResidualNorm(norm));
+
+//   PetscCall(PetscObjectSetName((PetscObject)B, "B"));
+// PetscCall(PetscObjectSetName((PetscObject)X, "X"));
+// PetscCall(PetscObjectSetName((PetscObject)X_b[idx_b], "X_b"));
+// PetscCall(PetscObjectSetName((PetscObject)X_b_old[idx_b], "X_b_old1"));
+// PetscCall(PetscObjectSetName((PetscObject)X_b_old[idx_b_other], "X_b_old2"));
+// PetscCall(PetscObjectSetName((PetscObject)X_b[idx_b_other], "X_b_other"));
+// PetscCall(PetscObjectSetName((PetscObject)U, "U"));
+// PetscCall(PetscObjectSetName((PetscObject)B_b[idx_b], "B_b"));
+// PetscCall(PetscObjectSetName((PetscObject)B_b[idx_b_other], "B_b_other"));
+// PetscCall(PetscObjectSetName((PetscObject)local_rhs, "local_rhs"));
+// PetscCall(PetscObjectSetName((PetscObject)vec_buffer, "vec_buffer"));
 
 //   PetscCall(PetscObjectSetName((PetscObject)B, "B"));
 //     PetscCall(PetscObjectSetName((PetscObject)X, "X"));
