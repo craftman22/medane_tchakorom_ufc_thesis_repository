@@ -651,6 +651,7 @@ PetscErrorCode ComputeResidualNorm2_v2(MPI_Comm comm_jacobi_block, Mat R_p, Vec 
   PetscCall(VecSum(buffer, &local_entries_sum));
   PetscCallMPI(MPI_Allreduce(&local_entries_sum, &global_entries_sum, 1, MPIU_SCALAR, MPIU_SUM, PETSC_COMM_WORLD));
   (*residual_norm2) = sqrt(global_entries_sum);
+  PetscCall(VecDestroy(&buffer));
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
