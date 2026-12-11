@@ -171,7 +171,7 @@ int main(int argc, char **argv)
         vec_local_idx[i] = (rank_local_to_block * Xi_size_p) + i;
     }
     PetscCall(PetscCalloc1(Xi_size_p, &vector_to_insert_into_matrix_column));
-    PetscInt nloc;
+    PetscInt nloc;  
     PetscCall(VecGetLocalSize(B_b[idx_b], &nloc));
     PetscCall(VecCreateSeq(PETSC_COMM_SELF, nloc, &b_p));
 
