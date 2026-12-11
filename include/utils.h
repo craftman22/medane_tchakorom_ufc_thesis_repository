@@ -100,4 +100,7 @@ PetscErrorCode MyConvergeTest(KSP ksp, PetscInt it, PetscReal rnorm, KSPConverge
 
 PetscErrorCode AllreduceMatVec(Mat *G, Mat G_p, Vec *h, Vec h_p, Vec *alpha);
 
+PetscErrorCode ComputeResidualNorm2_v2(MPI_Comm comm_jacobi_block, Mat R_p, Vec B_p, Vec alpha, PetscScalar *residual_norm2);
+
+
 #endif // SHARED_FUNCTIONS_H

@@ -636,6 +636,23 @@ PetscErrorCode computeFinalResidualNorm_v1(MPI_Comm comm_jacobi_block, MPI_Comm 
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
+/// @brief This function computes r_p = b_p - R_p*alpha entirely locally to each process, then do a collective reduce for the residual
+/// @param comm_jacobi_block
+/// @return
+PetscErrorCode ComputeResidualNorm2_v2(MPI_Comm comm_jacobi_block, Mat R_p, Vec B_p, Vec alpha, PetscScalar *residual_norm2)
+{
+  PetscFunctionBegin;
+  Vec buffer = NULL;
+  PetscScalar local_entries_sum = 0.0, global_entries_sum = 0.0;
+  PetscCall(VecDuplicate(B_p, &buffer));
+  PetscCall(MatResidual(R_p, B_p, alpha, buffer));
+  PetscCall(VecPointwiseMult(buffer, buffer, buffer));
+  PetscCall(VecSum(buffer, &local_entries_sum));
+  PetscCallMPI(MPI_Allreduce(&local_entries_sum, &global_entries_sum, 1, MPIU_SCALAR, MPIU_SUM, PETSC_COMM_WORLD));
+  (*residual_norm2) = sqrt(global_entries_sum);
+  PetscFunctionReturn(PETSC_SUCCESS);
+}
+
 PetscErrorCode computeFinalResidualNorm_new(Mat A_block_jacobi, Vec *x, Vec *b_block_jacobi, PetscInt rank_jacobi_block, PetscInt proc_local_rank, PetscScalar *direct_residual_norm)
 {
   PetscFunctionBegin;
@@ -1278,20 +1295,19 @@ PetscErrorCode AllreduceMatVec(Mat *G, Mat G_p, Vec *h, Vec h_p, Vec *alpha)
   PetscCall(KSPGetIterationNumber(outer_ksp_solver_p, &n_iterations));
   PetscCall(PetscPrintf(PETSC_COMM_SELF, "Block ... iterations: %d\n", n_iterations));
 
-  
   /* ownership: MatCreateSeqDense / VecCreateSeqWithArray never free user memory, so attach buf
   to both objects through a reference-counted container; it is freed with the last of them */
   PetscCall(PetscContainerCreate(PETSC_COMM_SELF, &owner));
   PetscCall(PetscContainerSetPointer(owner, buf));
-  #if PETSC_VERSION_GE(3, 23, 0)
+#if PETSC_VERSION_GE(3, 23, 0)
   PetscCall(PetscContainerSetCtxDestroy(owner, PetscCtxDestroyDefault)); /* calls PetscFree */
-  #else
+#else
   PetscCall(PetscContainerSetUserDestroy(owner, PetscContainerUserDestroyDefault)); /* calls PetscFree */
-  #endif
+#endif
   PetscCall(PetscObjectCompose((PetscObject)*G, "shared_buffer", (PetscObject)owner));
   PetscCall(PetscObjectCompose((PetscObject)*h, "shared_buffer", (PetscObject)owner));
   PetscCall(PetscContainerDestroy(&owner)); /* drop our reference; A_prime and x_prime keep theirs */
-  
+
   PetscCall(KSPDestroy(&outer_ksp_solver_p));
   PetscCall(MatDestroy(G));
   PetscCall(VecDestroy(h));
