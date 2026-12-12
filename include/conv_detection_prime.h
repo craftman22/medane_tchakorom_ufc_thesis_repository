@@ -42,7 +42,7 @@
 
 // Use in main program
 #define ACTUAL_PARAMS_POINTERS                                                     \
-    proc_local_rank, NbNeighbors, &UnderThreashold,                                \
+    rank_local_to_block, NbNeighbors, &UnderThreashold,                                \
         NbDependencies, Responses,                                                 \
         NewerDependencies_global, &PseudoPeriodBegin,                              \
         LastIteration_global, LastIteration_local,                                 \
