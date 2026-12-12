@@ -550,6 +550,14 @@ PetscErrorCode find_value_in_responses_array(PARAMS, PetscInt value_to_search, P
     PetscFunctionReturn(PETSC_SUCCESS);
 }
 
+/// @brief 
+/// @param PhaseTag_param - Phase tag
+/// @param NumIteration_param   Cycle number (number of global iteration)
+/// @param data_count - Number of entries of iterate
+/// @param data - Iterate data (an array of scalar)
+/// @param pack_buffer - Buffer to receive message
+/// @param position - Size of the reception buffer
+/// @return 
 PetscErrorCode pack_computed_data_dependency(PetscInt *PhaseTag_param, PetscInt *NumIteration_param, const PetscInt data_count, PetscScalar *data, char **pack_buffer, PetscMPIInt *position)
 {
     PetscFunctionBeginUser;
@@ -577,7 +585,14 @@ PetscErrorCode pack_computed_data_dependency(PetscInt *PhaseTag_param, PetscInt 
 
     PetscFunctionReturn(PETSC_SUCCESS);
 }
-
+/// @brief Unpack data received from a sending node. Data contains 3 elements: phase tag, cycle number (iteration number), iterate data
+/// @param SrcPhaseTag - Phase tag of the sending node
+/// @param SrcCurrentIteration -  Cycle number of the sending node
+/// @param data_count Number of entries of iterate
+/// @param data  Iterate data (array of scalar)
+/// @param pack_buffer - Buffer to receive message
+/// @param pack_size - Size of the reception buffer
+/// @return 
 PetscErrorCode unpack_computed_data_dependency(PetscInt *SrcPhaseTag, PetscInt *SrcCurrentIteration, const PetscInt data_count, PetscScalar *data, char **pack_buffer, PetscMPIInt pack_size)
 {
 
