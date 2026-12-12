@@ -11,7 +11,13 @@
 #include "conv_detection.h"
 #include "conv_detection_prime.h"
 
+int main(int argc, char **argv)
+{
 
+    return 0;
+}
+
+#if 0
 PetscErrorCode local_comm_sync_send_and_receive(Vec *x_block_jacobi, PetscMPIInt vec_local_size, PetscMPIInt message_dest, PetscMPIInt message_source, PetscMPIInt rank_jacobi_block, PetscMPIInt idx_non_current_block);
 
 
@@ -665,3 +671,7 @@ PetscErrorCode local_comm_sync_send_and_receive(Vec *x_block_jacobi, PetscMPIInt
 
     PetscFunctionReturn(PETSC_SUCCESS);
 }
+
+#endif
+
+
